@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cartona Enterprise - Supplier portal</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;background:#eef3fa;color:#14263f;margin:0}
+.top{background:linear-gradient(90deg,#1f6fd1,#1557b0);color:#fff;padding:18px 24px}.top b{font-size:20px}
+.wrap{max-width:980px;margin:20px auto;padding:0 14px}.card{background:#fff;border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 1px 3px rgba(20,38,63,.08)}
+table{width:100%;border-collapse:collapse;font-size:14px}th{background:#e7eef9;text-align:left;padding:8px;font-size:12px}td{padding:8px;border-bottom:1px solid #edf2f9}td.n,th.n{text-align:right}
+input{padding:8px;border:1px solid #d2def0;border-radius:8px;font-size:14px}input.q{width:90px;text-align:right}
+button{background:#1f6fd1;color:#fff;border:0;border-radius:8px;padding:11px 20px;font-size:15px;font-weight:bold;cursor:pointer}button:disabled{opacity:.6}
+.pill{display:inline-block;border-radius:20px;padding:3px 10px;font-size:12px;font-weight:bold}.g{background:#dcfce7;color:#166534}.y{background:#fef3c7;color:#854d0e}
+.small{font-size:12px;color:#56677f}.diff{background:#fff4e3}.tw{overflow-x:auto}
+</style></head><body>
+<div class="top"><b>Cartona Enterprise</b> &nbsp;|&nbsp; Supplier portal <span id="sn"></span></div>
+<div class="wrap" id="app"><p>Loading your orders...</p></div>
+<script>
+// the link in the supplier's email carries everything: s = his private key, r = the relay address
+var Q = new URLSearchParams(location.search), RELAY = Q.get('r') || '', T = Q.get('s') || '', D = null;
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function f(n){return Number(n||0).toLocaleString('en-US')}
+function api(body){return fetch(RELAY,{method:'POST',body:JSON.stringify(body)}).then(function(r){return r.json()}).then(function(j){if(j.error)throw new Error(j.error);return j})}
+function load(){if(!T||!RELAY){$('app').innerHTML='<div class="card">Please open the link from your email.</div>';return}
+  api({action:'get',token:T}).then(function(j){draw(j.data)}).catch(function(e){$('app').innerHTML='<div class="card">'+esc(e.message)+'</div>'})}
+function draw(d){D=d;$('sn').textContent='| '+(d.supplier||'');
+  if(!d.orders||!d.orders.length){$('app').innerHTML='<div class="card">No open orders for you right now. Thank you!</div>';return}
+  $('app').innerHTML=d.orders.map(function(o,oi){var done=!!o.reply;
+    return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><b style="font-size:18px">Order '+esc(o.po)+'</b> <span class="small">'+esc(o.date||'')+' &middot; deliver to '+esc(d.warehouse||'')+' warehouse</span></div>'+
+      (done?'<span class="pill g">Confirmed '+esc(o.reply.at)+'</span>':'<span class="pill y">Waiting for your confirmation</span>')+'</div>'+
+      '<div class="tw"><table style="margin-top:10px"><tr><th>Barcode</th><th>Item</th><th class="n">Ordered</th><th class="n">Unit cost (ex VAT)</th><th class="n">You can deliver</th></tr>'+
+      o.items.map(function(i,ii){var v=i.confirmed!==''&&i.confirmed!=null?i.confirmed:i.ordered;
+        return '<tr><td class="small">'+esc(i.sku)+'</td><td>'+esc(i.name)+(i.pack?'<div class="small">'+i.pack+' per case</div>':'')+'</td><td class="n"><b>'+f(i.ordered)+'</b></td><td class="n">'+(i.cost!==''&&i.cost!=null?f(i.cost):'-')+'</td><td class="n"><input class="q" type="number" min="0" id="q'+oi+'_'+ii+'" value="'+v+'" oninput="chk(this,'+i.ordered+')"></td></tr>'}).join('')+'</table></div>'+
+      '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:12px"><div><div class="small">Delivery date to the warehouse</div><input type="date" id="d'+oi+'" value="'+esc(done?o.reply.date||'':'')+'"></div>'+
+      '<div style="flex:1;min-width:200px"><div class="small">Note (optional)</div><input id="n'+oi+'" style="width:100%;box-sizing:border-box" value="'+esc(done?o.reply.note||'':'')+'" placeholder="e.g. item X out of stock"></div>'+
+      '<button id="b'+oi+'" onclick="send('+oi+')">'+(done?'Update confirmation':'Confirm order')+'</button></div><div id="m'+oi+'" class="small" style="margin-top:8px"></div></div>'}).join('')}
+function chk(el,o){el.parentNode.parentNode.className=Number(el.value)!==o?'diff':''}
+function send(oi){var o=D.orders[oi],items=o.items.map(function(i,ii){return {sku:i.sku,qty:$('q'+oi+'_'+ii).value}});
+  $('b'+oi).disabled=true;$('m'+oi).textContent='Saving...';
+  api({action:'confirm',token:T,po:o.po,items:items,note:$('n'+oi).value,date:$('d'+oi).value})
+   .then(function(){$('m'+oi).innerHTML='<b style="color:#166534">Thank you - your confirmation was sent to Cartona.</b>';setTimeout(load,1200)})
+   .catch(function(e){$('b'+oi).disabled=false;$('m'+oi).textContent=e.message})}
+load();
+</script></body></html>
